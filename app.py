@@ -1,22 +1,22 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
+import matplotlib
+matplotlib.use('Agg')
+
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from sklearn.datasets import fetch_california_housing
+from sklearn.datasets import load_breast_cancer
 
-from sklearn.model_selection import (
-    train_test_split,
-    GridSearchCV
-)
+from sklearn.model_selection import train_test_split
 
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import RandomForestClassifier
 
 from sklearn.metrics import (
-    r2_score,
-    mean_squared_error,
-    mean_absolute_error
+    accuracy_score,
+    confusion_matrix,
+    classification_report
 )
 
 # =====================================
@@ -24,8 +24,8 @@ from sklearn.metrics import (
 # =====================================
 
 st.set_page_config(
-    page_title="Random Forest Regression",
-    page_icon="🏠",
+    page_title="Random Forest Classification",
+    page_icon="🌲",
     layout="wide"
 )
 
@@ -61,7 +61,7 @@ h1, h2, h3 {
 # TITLE
 # =====================================
 
-st.title("🏠 House Price Prediction using Random Forest")
+st.title("🌲 Breast Cancer Prediction using Random Forest")
 
 st.markdown("---")
 
@@ -69,7 +69,7 @@ st.markdown("---")
 # LOAD DATASET
 # =====================================
 
-data = fetch_california_housing()
+data = load_breast_cancer()
 
 X = data.data
 y = data.target
@@ -78,7 +78,7 @@ features = data.feature_names
 
 df = pd.DataFrame(X, columns=features)
 
-df['Price'] = y
+df['target'] = y
 
 # =====================================
 # DATA PREVIEW
@@ -104,40 +104,39 @@ st.subheader("📈 Data Visualization")
 
 col1, col2 = st.columns(2)
 
-# -------- BOXPLOT --------
+# -------- TARGET DISTRIBUTION --------
 
 with col1:
 
-    selected_feature = st.selectbox(
-        "Select Feature",
-        features
-    )
-
     fig1, ax1 = plt.subplots(figsize=(4,3))
 
-    ax1.boxplot(df[selected_feature])
+    df['target'].value_counts().plot(
+        kind='bar',
+        ax=ax1
+    )
 
-    ax1.set_title(f"{selected_feature} Boxplot")
+    ax1.set_title("Target Distribution")
+
+    ax1.set_xlabel("Class")
+
+    ax1.set_ylabel("Count")
 
     st.pyplot(fig1)
 
-# -------- SCATTER PLOT --------
+# -------- CORRELATION --------
 
 with col2:
 
+    correlation = df.corr()['target'].sort_values()
+
     fig2, ax2 = plt.subplots(figsize=(4,3))
 
-    ax2.scatter(
-        df['MedInc'],
-        df['Price'],
-        alpha=0.5
+    correlation.plot(
+        kind='barh',
+        ax=ax2
     )
 
-    ax2.set_xlabel("Median Income")
-
-    ax2.set_ylabel("House Price")
-
-    ax2.set_title("Income vs Price")
+    ax2.set_title("Feature Correlation")
 
     st.pyplot(fig2)
 
@@ -147,12 +146,12 @@ with col2:
 
 st.subheader("🔥 Correlation Heatmap")
 
-fig_heat, ax_heat = plt.subplots(figsize=(10,8))
+fig_heat, ax_heat = plt.subplots(figsize=(8,6))
 
 sns.heatmap(
     df.corr(),
     cmap='coolwarm',
-    linewidths=0.5,
+    linewidths=0.3,
     ax=ax_heat
 )
 
@@ -195,9 +194,9 @@ st.write(cleaned_df.shape)
 # FEATURES & TARGET
 # =====================================
 
-X = cleaned_df.drop('Price', axis=1)
+X = cleaned_df.drop('target', axis=1)
 
-y = cleaned_df['Price']
+y = cleaned_df['target']
 
 # =====================================
 # TRAIN TEST SPLIT
@@ -211,40 +210,17 @@ X_train, X_test, y_train, y_test = train_test_split(
 )
 
 # =====================================
-# RANDOM FOREST REGRESSOR
+# RANDOM FOREST MODEL
 # =====================================
 
-model = RandomForestRegressor()
-
-# =====================================
-# GRIDSEARCH PARAMETERS
-# =====================================
-
-params = {
-    'n_estimators': [50, 100, 200],
-    'max_depth': [None, 5, 10],
-    'min_samples_split': [2, 5, 10]
-}
-
-# =====================================
-# GRIDSEARCHCV
-# =====================================
-
-grid = GridSearchCV(
-    estimator=model,
-    param_grid=params,
-    cv=5,
-    scoring='r2',
-    n_jobs=-1
+best_model = RandomForestClassifier(
+    n_estimators=100,
+    max_depth=10,
+    min_samples_split=2,
+    random_state=42
 )
 
-grid.fit(X_train, y_train)
-
-# =====================================
-# BEST MODEL
-# =====================================
-
-best_model = grid.best_estimator_
+best_model.fit(X_train, y_train)
 
 # =====================================
 # PREDICTIONS
@@ -253,14 +229,10 @@ best_model = grid.best_estimator_
 y_pred = best_model.predict(X_test)
 
 # =====================================
-# METRICS
+# ACCURACY
 # =====================================
 
-r2 = r2_score(y_test, y_pred)
-
-mse = mean_squared_error(y_test, y_pred)
-
-mae = mean_absolute_error(y_test, y_pred)
+accuracy = accuracy_score(y_test, y_pred)
 
 # =====================================
 # MODEL PERFORMANCE
@@ -268,64 +240,75 @@ mae = mean_absolute_error(y_test, y_pred)
 
 st.subheader("📊 Model Performance")
 
-m1, m2, m3 = st.columns(3)
+m1, m2 = st.columns(2)
 
 with m1:
 
     st.metric(
-        "R² Score",
-        round(r2, 4)
+        "Accuracy",
+        round(accuracy, 4)
     )
 
 with m2:
 
     st.metric(
-        "MSE",
-        round(mse, 4)
-    )
-
-with m3:
-
-    st.metric(
-        "MAE",
-        round(mae, 4)
+        "Correct Predictions",
+        f"{(y_pred == y_test).sum()}/{len(y_test)}"
     )
 
 # =====================================
-# BEST PARAMETERS
+# MODEL PARAMETERS
 # =====================================
 
-st.subheader("⚙️ Best Parameters")
+st.subheader("⚙️ Model Parameters")
 
-st.write(grid.best_params_)
+st.write({
+    "n_estimators": 100,
+    "max_depth": 10,
+    "min_samples_split": 2
+})
 
 # =====================================
-# ACTUAL VS PREDICTED
+# CONFUSION MATRIX
 # =====================================
 
-st.subheader("📉 Actual vs Predicted")
+st.subheader("📉 Confusion Matrix")
 
-fig3, ax3 = plt.subplots(figsize=(5,4))
+fig3, ax3 = plt.subplots(figsize=(4,3))
 
-ax3.scatter(
-    y_test,
-    y_pred,
-    alpha=0.6
+cm = confusion_matrix(y_test, y_pred)
+
+sns.heatmap(
+    cm,
+    annot=True,
+    fmt='d',
+    cmap='Blues',
+    ax=ax3
 )
 
-ax3.plot(
-    [y_test.min(), y_test.max()],
-    [y_test.min(), y_test.max()],
-    'r'
-)
+ax3.set_title("Confusion Matrix")
 
-ax3.set_xlabel("Actual Prices")
+ax3.set_xlabel("Predicted")
 
-ax3.set_ylabel("Predicted Prices")
-
-ax3.set_title("Random Forest Predictions")
+ax3.set_ylabel("Actual")
 
 st.pyplot(fig3)
+
+# =====================================
+# CLASSIFICATION REPORT
+# =====================================
+
+st.subheader("🧠 Classification Report")
+
+report = classification_report(
+    y_test,
+    y_pred,
+    output_dict=True
+)
+
+report_df = pd.DataFrame(report).transpose()
+
+st.dataframe(report_df)
 
 # =====================================
 # FEATURE IMPORTANCE
@@ -366,100 +349,97 @@ st.pyplot(fig4)
 
 st.markdown("---")
 
-st.subheader("🏡 Predict House Price")
+st.subheader("🩺 Predict Cancer Type")
+
+selected_features = [
+    'mean radius',
+    'mean texture',
+    'mean perimeter',
+    'mean area',
+    'mean smoothness'
+]
+
+input_values = []
 
 c1, c2 = st.columns(2)
 
-with c1:
+for idx, feature in enumerate(selected_features):
 
-    MedInc = st.slider(
-        "Median Income",
-        0.0,
-        15.0,
-        3.5
-    )
+    min_val = float(df[feature].min())
 
-    HouseAge = st.slider(
-        "House Age",
-        1.0,
-        60.0,
-        25.0
-    )
+    max_val = float(df[feature].max())
 
-    AveRooms = st.slider(
-        "Average Rooms",
-        1.0,
-        15.0,
-        5.0
-    )
+    mean_val = float(df[feature].mean())
 
-    AveBedrms = st.slider(
-        "Average Bedrooms",
-        1.0,
-        5.0,
-        1.0
-    )
+    with c1 if idx % 2 == 0 else c2:
 
-with c2:
+        value = st.slider(
+            feature,
+            min_val,
+            max_val,
+            mean_val
+        )
 
-    Population = st.slider(
-        "Population",
-        1.0,
-        10000.0,
-        1000.0
-    )
+    input_values.append(value)
 
-    AveOccup = st.slider(
-        "Average Occupancy",
-        1.0,
-        10.0,
-        3.0
-    )
+# =====================================
+# TRAIN SMALL MODEL FOR USER INPUT
+# =====================================
 
-    Latitude = st.slider(
-        "Latitude",
-        32.0,
-        42.0,
-        34.0
-    )
+X_selected = cleaned_df[selected_features]
 
-    Longitude = st.slider(
-        "Longitude",
-        -125.0,
-        -114.0,
-        -118.0
-    )
+y_selected = cleaned_df['target']
+
+X_train_s, X_test_s, y_train_s, y_test_s = train_test_split(
+    X_selected,
+    y_selected,
+    test_size=0.2,
+    random_state=42
+)
+
+model_selected = RandomForestClassifier(
+    n_estimators=100,
+    max_depth=10,
+    min_samples_split=2,
+    random_state=42
+)
+
+model_selected.fit(X_train_s, y_train_s)
 
 # =====================================
 # INPUT DATAFRAME
 # =====================================
 
-input_df = pd.DataFrame([[
-    MedInc,
-    HouseAge,
-    AveRooms,
-    AveBedrms,
-    Population,
-    AveOccup,
-    Latitude,
-    Longitude
-]], columns=X.columns)
+input_df = pd.DataFrame(
+    [input_values],
+    columns=selected_features
+)
 
 # =====================================
 # PREDICTION
 # =====================================
 
-prediction = best_model.predict(input_df)
+prediction = model_selected.predict(input_df)
+
+result = (
+    "Benign (Non-Cancerous)"
+    if prediction[0] == 1
+    else "Malignant (Cancerous)"
+)
 
 # =====================================
 # BUTTON
 # =====================================
 
-if st.button("Predict Price"):
+if st.button("Predict"):
 
-    st.success(
-        f"🏠 Predicted House Price: ${prediction[0] * 100000:.2f}"
-    )
+    if prediction[0] == 1:
+
+        st.success(f"🟢 Prediction: {result}")
+
+    else:
+
+        st.error(f"🔴 Prediction: {result}")
 
 # =====================================
 # FOOTER
